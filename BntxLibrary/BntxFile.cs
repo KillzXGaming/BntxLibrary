@@ -8,8 +8,8 @@ namespace BntxLibrary
 {
     public class BntxFile
     {
-        public BinaryHeader BinHeader;
-        public BntxHeader BntxHeader;
+        public BinaryHeader BinHeader = new();
+        public BntxHeader BntxHeader = new();
         internal RelocationTable _relocationTable = new();
         internal SortedDictionary<long, string> Strings = new SortedDictionary<long, string>();
 
@@ -110,6 +110,7 @@ namespace BntxLibrary
         /// </summary>
         public Dictionary<string, BntxTexture> Textures { get; set; } = [];
 
+        public BntxFile() { }
         public BntxFile(string filename)
             => BntxReader.Read(this, new FileReader(filename));
 
@@ -119,7 +120,7 @@ namespace BntxLibrary
         public void Save(string filename)
             => BntxWriter.Write(this, new FileWriter(filename));
         public void Save(Stream stream)
-            => BntxWriter.Write(this, new FileWriter(stream));
+            => BntxWriter.Write(this, new FileWriter(stream, true));
 
         internal uint CalculateSizeHash() // Here we make a hash for detecting file size changes
         {
@@ -187,7 +188,7 @@ namespace BntxLibrary
         /// <summary>
         /// The texture header.
         /// </summary>
-        public ResBntxTextureInfo Header;
+        public ResBntxTextureInfo Header = new(); 
 
         /// <summary>
         /// Gets or sets the image width.
@@ -427,7 +428,7 @@ namespace BntxLibrary
         /// <summary>
         /// Gets or sets the mip offsets relative to the image data.
         /// </summary>
-        public ulong[] MipOffsets { get; set; }
+        public ulong[] MipOffsets { get; set; } = new ulong[0];
 
         /// <summary>
         /// Gets or sets user data of the texture.
@@ -445,12 +446,42 @@ namespace BntxLibrary
             {
                 return this.Header.TextureLayout & 7;
             }
+            set
+            {
+                Header.TextureLayout = (Header.TextureLayout & ~7u) | (value & 7);
+            }
+        }
+
+
+        public void Import(string filePath)
+        {
+            BntxFile bntx = new(filePath);
+            var tex = bntx.Textures.Values.FirstOrDefault();
+            if (tex == null)
+                return;
+
+            this.Header = tex.Header;
+            this.MipOffsets = tex.MipOffsets;
+        }
+
+        public void Export(string filePath, BntxFile bntx)
+        {
+            BntxFile export = new()
+            {
+                VersionMajor = bntx.VersionMajor,
+                VersionMicro = bntx.VersionMicro,
+                VersionMinor = bntx.VersionMinor,
+                Alignment = bntx.Alignment,
+                Platform = bntx.Platform,
+                Name = bntx.Name ?? "textures",
+            };
+            export.Textures.Add(this.Name, this);
+            export.Save(filePath);
         }
 
         public event PropertyChangedEventHandler? PropertyChanged;
         protected void OnPropertyChanged(string propertyName) =>
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
-
     }
 
     public class UserData
@@ -647,6 +678,7 @@ namespace BntxLibrary
 
         public ResBntxTextureInfo()
         {
+            this.ResHeader = new ResHeader() { Magic = "BRTI" }; 
             this.Reserved = new byte[20];
             this.Dim = GfxImageStorageDimension.Dim2D;
             this.TileMode = GfxTileMode.Optimal;
